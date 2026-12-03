@@ -31,13 +31,15 @@ public class RanksFakeRank : BasePlugin
 {
     public override string ModuleAuthor => "thesamefabius";
     public override string ModuleName => "[Ranks] Fake Rank";
-    public override string ModuleVersion => "v1.0.8";
+    public override string ModuleVersion => "v1.0.9";
 
     private Config _config;
     private IRanksApi? _api;
     private int _maxRank;
 
     private const int Wins = 111;
+    private const sbyte PremierType = 11;
+    private const sbyte SkillGroupType = 12;
     private const int MaxSlots = 65;
     private static readonly TimeSpan RevealDelay = TimeSpan.FromSeconds(1);
 
@@ -136,12 +138,12 @@ public class RanksFakeRank : BasePlugin
 
             if (_config.Type is 0)
             {
-                rankType = 11;
+                rankType = PremierType;
                 rankValue = _api.GetPlayerExperience(player);
             }
             else
             {
-                rankType = 12;
+                rankType = SkillGroupType;
                 var rank = _api.GetPlayerRank(player);
 
                 rankValue = _config.FakeRank[rank > _maxRank ? _maxRank : rank <= 0 ? 1 : rank];
@@ -189,10 +191,21 @@ public class RanksFakeRank : BasePlugin
     /// Writes the badge when the controller holds anything else, and only then marks the fields changed.
     /// Compared with what it holds NOW, not with what was last written: the game resets these fields on its
     /// own, so a write-once cache left the badge blank (2026-11-24, v1.0.2). Returns whether it wrote.
+    ///
+    /// <para><b>Premier stake.</b> With the Premier type the client draws the match stake as the predicted
+    /// rating minus the current one. Left at 0, the predicted fields made every Legion match open with
+    /// "-&lt;ELO&gt;" at the top of the screen (2026-12-04). All three are held at the current rating, so the
+    /// stake is 0 - nothing moves the matchmaking ELO after a match today, so 0 is the true stake. Same fix
+    /// as 5stackgg/game-server#304. The skill-group type has no stake, so its predicted fields are left alone.</para>
     /// </summary>
     private static bool Pin(CCSPlayerController player, sbyte rankType, int rankValue)
     {
-        if (player.CompetitiveRankType == rankType && player.CompetitiveRanking == rankValue && player.CompetitiveWins == Wins)
+        var premier = rankType == PremierType;
+
+        if (player.CompetitiveRankType == rankType && player.CompetitiveRanking == rankValue && player.CompetitiveWins == Wins
+            && (!premier || (player.CompetitiveRankingPredicted_Win == rankValue
+                             && player.CompetitiveRankingPredicted_Loss == rankValue
+                             && player.CompetitiveRankingPredicted_Tie == rankValue)))
             return false;
 
         player.CompetitiveWins = Wins;
@@ -201,6 +214,17 @@ public class RanksFakeRank : BasePlugin
         Utilities.SetStateChanged(player, "CCSPlayerController", "m_iCompetitiveWins");
         Utilities.SetStateChanged(player, "CCSPlayerController", "m_iCompetitiveRankType");
         Utilities.SetStateChanged(player, "CCSPlayerController", "m_iCompetitiveRanking");
+
+        if (premier)
+        {
+            player.CompetitiveRankingPredicted_Win = rankValue;
+            player.CompetitiveRankingPredicted_Loss = rankValue;
+            player.CompetitiveRankingPredicted_Tie = rankValue;
+            Utilities.SetStateChanged(player, "CCSPlayerController", "m_iCompetitiveRankingPredicted_Win");
+            Utilities.SetStateChanged(player, "CCSPlayerController", "m_iCompetitiveRankingPredicted_Loss");
+            Utilities.SetStateChanged(player, "CCSPlayerController", "m_iCompetitiveRankingPredicted_Tie");
+        }
+
         return true;
     }
 }
