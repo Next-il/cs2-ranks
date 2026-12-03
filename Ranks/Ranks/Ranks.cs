@@ -223,6 +223,21 @@ public class Ranks : BasePlugin
         Logger.LogInformation("Configuration successfully rebooted (Hud.Enabled changes need a map change)");
     }
 
+    // Next-il: the website's server cards show an "XP x1.5" chip while the weekend bonus is on. Sent over RCON right
+    // after SimpleAdmin's css_query, on the same connection, about once a minute. on = css_lr_enable (XP is granted
+    // at all), wk = the weekend bonus applies right now, x = its multiplier.
+    [ConsoleCommand("css_lr_status", "Prints the server-wide XP bonus as JSON (for the website)")]
+    [CommandHelper(whoCanExecute: CommandUsage.SERVER_ONLY)]
+    public void OnCmdStatus(CCSPlayerController? controller, CommandInfo info)
+    {
+        Server.PrintToConsole(JsonSerializer.Serialize(new
+        {
+            on = RanksEnable.Value,
+            wk = Bonuses.WeekendActive(),
+            x = Math.Max(1f, Config.Bonuses.Weekend.Multiplier),
+        }));
+    }
+
     [ConsoleCommand("css_top")]
     public void OnCmdTop(CCSPlayerController? controller, CommandInfo command)
     {

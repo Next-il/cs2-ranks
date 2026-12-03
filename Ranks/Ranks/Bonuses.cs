@@ -42,7 +42,7 @@ public sealed class BonusService
             nameReward = player.PlayerName.Contains(name, StringComparison.OrdinalIgnoreCase);
 
         var weekendMultiplier = Math.Max(1f, settings.Weekend.Multiplier);
-        var weekend = settings.Weekend.Enabled && weekendMultiplier > 1f && IsWeekend();
+        var weekend = WeekendActive();
 
         var raw = 1f + (vip - 1f) + (nameReward ? nameMultiplier - 1f : 0f) + (weekend ? weekendMultiplier - 1f : 0f);
         var max = Math.Max(1f, settings.MaxMultiplier);
@@ -50,6 +50,13 @@ public sealed class BonusService
 
         return new BonusState(vip, group, nameReward, nameMultiplier, weekend, weekendMultiplier, raw, total,
             raw >= max && raw > 1f);
+    }
+
+    /// <summary>The weekend bonus applies right now: enabled, above x1, and today is one of its days.</summary>
+    public bool WeekendActive()
+    {
+        var weekend = _ranks.Config.Bonuses.Weekend;
+        return weekend.Enabled && weekend.Multiplier > 1f && IsWeekend();
     }
 
     public bool IsWeekend()
