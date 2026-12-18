@@ -125,6 +125,9 @@ public class Ranks : BasePlugin
         CreateMenu();
 
         AddTimer(5.0f, UpdateUserStatsTimer, TimerFlags.REPEAT);
+
+        UpdateLiveStatus();
+        AddTimer(10.0f, UpdateLiveStatus, TimerFlags.REPEAT);
     }
 
     public override void OnAllPluginsLoaded(bool hotReload)
@@ -134,6 +137,7 @@ public class Ranks : BasePlugin
 
     public override void Unload(bool hotReload)
     {
+        AppContext.SetData(LiveStatusKey, null);
         _menu?.Dispose();
         _feed?.Dispose();
         _panel?.Dispose();
@@ -223,19 +227,34 @@ public class Ranks : BasePlugin
         Logger.LogInformation("Configuration successfully rebooted (Hud.Enabled changes need a map change)");
     }
 
-    // Next-il: the website's server cards show an "XP x1.5" chip while the weekend bonus is on. Sent over RCON right
-    // after SimpleAdmin's css_query, on the same connection, about once a minute. on = css_lr_enable (XP is granted
-    // at all), wk = the weekend bonus applies right now, x = its multiplier.
+    // Next-il: the website's server cards show an "XP x1.5" chip while the weekend bonus is on. on = css_lr_enable
+    // (XP is granted at all), wk = the weekend bonus applies right now, x = its multiplier. Two ways out:
+    //  - live: the JSON goes into AppContext ("Next.LiveStatus.rk"), where SimpleAdmin's live status reads it and
+    //    pushes it to Redis with the rest of the server status. AppContext data is one store for the whole process,
+    //    so the two plugins share it without referencing each other. Checked every 10s (the weekend starts and ends
+    //    on the clock, css_lr_enable can change any time).
+    //  - css_lr_status: printed on request, for the website's RCON fallback (sent right after css_query).
+    private const string LiveStatusKey = "Next.LiveStatus.rk";
+
+    private string BuildStatusJson() => JsonSerializer.Serialize(new
+    {
+        on = RanksEnable.Value,
+        wk = Bonuses.WeekendActive(),
+        x = Math.Max(1f, Config.Bonuses.Weekend.Multiplier),
+    });
+
+    private void UpdateLiveStatus()
+    {
+        var json = BuildStatusJson();
+        if (AppContext.GetData(LiveStatusKey) as string != json)
+            AppContext.SetData(LiveStatusKey, json);
+    }
+
     [ConsoleCommand("css_lr_status", "Prints the server-wide XP bonus as JSON (for the website)")]
     [CommandHelper(whoCanExecute: CommandUsage.SERVER_ONLY)]
     public void OnCmdStatus(CCSPlayerController? controller, CommandInfo info)
     {
-        Server.PrintToConsole(JsonSerializer.Serialize(new
-        {
-            on = RanksEnable.Value,
-            wk = Bonuses.WeekendActive(),
-            x = Math.Max(1f, Config.Bonuses.Weekend.Multiplier),
-        }));
+        Server.PrintToConsole(BuildStatusJson());
     }
 
     [ConsoleCommand("css_top")]
